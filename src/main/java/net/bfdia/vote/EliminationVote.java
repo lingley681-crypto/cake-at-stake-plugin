@@ -22,10 +22,8 @@ import java.util.*;
 
 public class EliminationVote extends JavaPlugin implements Listener {
 
-    // voter UUID -> the player they voted for
     private final Map<UUID, UUID> votes = new HashMap<>();
 
-    // Marker so we know a click is inside our menu
     private static class LeaderboardHolder implements InventoryHolder {
         @Override
         public Inventory getInventory() {
@@ -47,7 +45,6 @@ public class EliminationVote extends JavaPlugin implements Listener {
             return true;
         }
 
-        // /vote leaderboard
         if (args[0].equalsIgnoreCase("leaderboard")) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage("Only players can open the leaderboard.");
@@ -57,7 +54,6 @@ public class EliminationVote extends JavaPlugin implements Listener {
             return true;
         }
 
-        // /vote reset
         if (args[0].equalsIgnoreCase("reset")) {
             if (!sender.hasPermission("vote.reset")) {
                 sender.sendMessage(Component.text("You can't reset the votes.", NamedTextColor.RED));
@@ -68,7 +64,6 @@ public class EliminationVote extends JavaPlugin implements Listener {
             return true;
         }
 
-        // /vote <player>
         if (!(sender instanceof Player voter)) {
             sender.sendMessage("Only players can vote.");
             return true;
@@ -84,6 +79,65 @@ public class EliminationVote extends JavaPlugin implements Listener {
             return true;
         }
 
-        // One vote each. Voting again just changes your vote.
         votes.put(voter.getUniqueId(), target.getUniqueId());
         voter.sendMessage(Component.text("You voted for " + target.getName() + "!", NamedTextColor.GREEN));
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length != 1) return Collections.emptyList();
+        List<String> options = new ArrayList<>();
+        options.add("leaderboard");
+        if (sender.hasPermission("vote.reset")) options.add("reset");
+        for (Player p : Bukkit.getOnlinePlayers()) options.add(p.getName());
+        String typed = args[0].toLowerCase();
+        options.removeIf(s -> !s.toLowerCase().startsWith(typed));
+        return options;
+    }
+
+    private void openLeaderboard(Player viewer) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        for (UUID target : votes.values()) {
+            counts.merge(target, 1, Integer::sum);
+        }
+
+        List<Map.Entry<UUID, Integer>> sorted = new ArrayList<>(counts.entrySet());
+        sorted.sort((a, b) -> b.getValue() - a.getValue());
+
+        Inventory inv = Bukkit.createInventory(new LeaderboardHolder(), 54,
+                Component.text("Votes", NamedTextColor.RED, TextDecoration.BOLD));
+
+        int slot = 0;
+        int rank = 1;
+        for (Map.Entry<UUID, Integer> entry : sorted) {
+            if (slot >= 54) break;
+            OfflinePlayer op = Bukkit.getOfflinePlayer(entry.getKey());
+            String name = op.getName() != null ? op.getName() : "Unknown";
+
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta meta = (SkullMeta) head.getItemMeta();
+            meta.setOwningPlayer(op);
+            meta.displayName(Component.text("#" + rank + " " + name,
+                    rank == 1 ? NamedTextColor.RED : NamedTextColor.YELLOW)
+                    .decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    Component.text("Votes: " + entry.getValue(), NamedTextColor.WHITE)
+                            .decoration(TextDecoration.ITALIC, false)));
+            head.setItemMeta(meta);
+
+            inv.setItem(slot, head);
+            slot++;
+            rank++;
+        }
+
+        viewer.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent event) {
+        if (event.getInventory().getHolder() instanceof LeaderboardHolder) {
+            event.setCancelled(true);
+        }
+    }
+}
