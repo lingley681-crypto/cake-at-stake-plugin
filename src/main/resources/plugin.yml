@@ -1,0 +1,15 @@
+name: EliminationVote
+version: 1.0
+main: net.bfdia.vote.EliminationVote
+api-version: '1.21'
+commands:
+  vote:
+    description: Vote for a player or open the leaderboard
+    usage: /vote <player|leaderboard|reset>
+permissions:
+  vote.use:
+    description: Lets you vote and see the leaderboard
+    default: true
+  vote.reset:
+    description: Lets you reset the votes
+    default: op
